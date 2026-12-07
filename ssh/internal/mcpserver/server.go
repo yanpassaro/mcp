@@ -25,46 +25,30 @@ func New(conns []ssh.Config, mnt string) *Server {
 }
 
 func (s *Server) Register(server *mcp.Server) {
-	targets := s.targets()
-
-	mcp.AddTool(server, &mcp.Tool{
-		Name:        "ssh_read",
-		Description: fmt.Sprintf("Remote reads: probe (host overview), read, list or stat. 'target' selects the connection (%s).", targets),
-	}, s.read)
-
-	mcp.AddTool(server, &mcp.Tool{
-		Name:        "ssh_act",
-		Description: fmt.Sprintf("Run a shell command, write or remove remote files. 'target' selects the connection (%s).", targets),
-	}, s.act)
-
-	mcp.AddTool(server, &mcp.Tool{
-		Name:        "ssh_os",
-		Description: fmt.Sprintf("Upload (mnt -> remote) or download (remote -> mnt). 'target' selects the connection (%s).", targets),
-	}, s.os)
-}
-
-func (s *Server) targets() string {
-	names := make([]string, 0, len(s.conns))
 	for _, cfg := range s.conns {
-		names = append(names, ssh.Label(cfg.Alias))
-	}
-	return strings.Join(names, ", ")
-}
+		label := ssh.Label(cfg.Alias)
 
-func (s *Server) conn(target string) (ssh.Config, error) {
-	name := strings.ToLower(strings.TrimSpace(target))
-	if name == "" {
-		if len(s.conns) == 1 {
-			return s.conns[0], nil
-		}
-		return ssh.Config{}, fmt.Errorf("target é obrigatório; conexões: %s", s.targets())
+		mcp.AddTool(server, &mcp.Tool{
+			Name:        fmt.Sprintf("%s_ssh_read", label),
+			Description: fmt.Sprintf("Remote reads on %s: probe (host overview), read, list or stat.", label),
+		}, func(ctx context.Context, _ *mcp.CallToolRequest, in input) (*mcp.CallToolResult, any, error) {
+			return s.read(ctx, cfg, in)
+		})
+
+		mcp.AddTool(server, &mcp.Tool{
+			Name:        fmt.Sprintf("%s_ssh_act", label),
+			Description: fmt.Sprintf("Run a shell command, write or remove remote files on %s.", label),
+		}, func(ctx context.Context, _ *mcp.CallToolRequest, in actInput) (*mcp.CallToolResult, any, error) {
+			return s.act(ctx, cfg, in)
+		})
+
+		mcp.AddTool(server, &mcp.Tool{
+			Name:        fmt.Sprintf("%s_ssh_os", label),
+			Description: fmt.Sprintf("Upload (mnt -> %s) or download (%s -> mnt).", label, label),
+		}, func(ctx context.Context, _ *mcp.CallToolRequest, in osInput) (*mcp.CallToolResult, any, error) {
+			return s.os(ctx, cfg, in)
+		})
 	}
-	for _, cfg := range s.conns {
-		if ssh.Label(cfg.Alias) == name {
-			return cfg, nil
-		}
-	}
-	return ssh.Config{}, fmt.Errorf("conexão %q não encontrada; disponíveis: %s", name, s.targets())
 }
 
 func (s *Server) ctxWithTimeout(ctx context.Context, cfg ssh.Config, seconds int) (context.Context, context.CancelFunc) {
@@ -74,11 +58,7 @@ func (s *Server) ctxWithTimeout(ctx context.Context, cfg ssh.Config, seconds int
 	return context.WithTimeout(ctx, cfg.Timeout())
 }
 
-func (s *Server) run(ctx context.Context, _ *mcp.CallToolRequest, in runInput) (*mcp.CallToolResult, any, error) {
-	cfg, err := s.conn(in.Target)
-	if err != nil {
-		return nil, nil, err
-	}
+func (s *Server) run(ctx context.Context, cfg ssh.Config, in runInput) (*mcp.CallToolResult, any, error) {
 	command := strings.TrimSpace(in.Command)
 	if command == "" {
 		return nil, nil, errors.New("command é obrigatório")
@@ -92,11 +72,7 @@ func (s *Server) run(ctx context.Context, _ *mcp.CallToolRequest, in runInput) (
 	return textResult(formatRun(cfg, command, result))
 }
 
-func (s *Server) fs(ctx context.Context, _ *mcp.CallToolRequest, in fsInput) (*mcp.CallToolResult, any, error) {
-	cfg, err := s.conn(in.Target)
-	if err != nil {
-		return nil, nil, err
-	}
+func (s *Server) fs(ctx context.Context, cfg ssh.Config, in fsInput) (*mcp.CallToolResult, any, error) {
 	action := strings.ToLower(strings.TrimSpace(in.Action))
 	if action == "" {
 		return nil, nil, errors.New("action é obrigatório: read, write, list, stat ou remove")
@@ -153,21 +129,16 @@ func (s *Server) fs(ctx context.Context, _ *mcp.CallToolRequest, in fsInput) (*m
 	}
 }
 
-func (s *Server) transfer(ctx context.Context, _ *mcp.CallToolRequest, in transferInput) (*mcp.CallToolResult, any, error) {
-	cfg, err := s.conn(in.Target)
-	if err != nil {
-		return nil, nil, err
-	}
-	direction := strings.ToLower(strings.TrimSpace(in.Direction))
-	remote := strings.TrimSpace(in.Remote)
+func (s *Server) transfer(ctx context.Context, cfg ssh.Config, direction string, d osData) (*mcp.CallToolResult, any, error) {
+	remote := strings.TrimSpace(d.Remote)
 	if remote == "" {
 		return nil, nil, errors.New("remote é obrigatório")
 	}
-	local, err := s.localPath(in.Local)
+	local, err := s.localPath(d.Local)
 	if err != nil {
 		return nil, nil, err
 	}
-	ctx, cancel := s.ctxWithTimeout(ctx, cfg, in.TimeoutSeconds)
+	ctx, cancel := s.ctxWithTimeout(ctx, cfg, 0)
 	defer cancel()
 	switch direction {
 	case "upload":
@@ -210,12 +181,8 @@ func (s *Server) download(ctx context.Context, cfg ssh.Config, local, remote str
 	return textResult(formatTransfer("download", local, remote, int64(len(data)), truncated))
 }
 
-func (s *Server) probe(ctx context.Context, _ *mcp.CallToolRequest, in probeInput) (*mcp.CallToolResult, any, error) {
-	cfg, err := s.conn(in.Target)
-	if err != nil {
-		return nil, nil, err
-	}
-	ctx, cancel := s.ctxWithTimeout(ctx, cfg, in.TimeoutSeconds)
+func (s *Server) probe(ctx context.Context, cfg ssh.Config, timeout int) (*mcp.CallToolResult, any, error) {
+	ctx, cancel := s.ctxWithTimeout(ctx, cfg, timeout)
 	defer cancel()
 	result, err := ssh.Probe(ctx, cfg)
 	if err != nil {
@@ -245,33 +212,18 @@ func (s *Server) localPath(name string) (string, error) {
 }
 
 type runInput struct {
-	Target  string `json:"target,omitempty" jsonschema:"SSH connection alias (optional when only one is configured)."`
 	Command string `json:"command" jsonschema:"Shell command to run on the remote host (required)."`
 	Workdir string `json:"workdir,omitempty" jsonschema:"Directory to run the command in (optional)."`
 	Timeout int    `json:"timeout,omitempty" jsonschema:"Timeout in seconds."`
 }
 
 type fsInput struct {
-	Target         string `json:"target,omitempty" jsonschema:"SSH connection alias (optional when only one is configured)."`
 	Action         string `json:"action" jsonschema:"read, write, list, stat or remove (required)."`
 	Path           string `json:"path" jsonschema:"Remote path (required)."`
 	Content        string `json:"content,omitempty" jsonschema:"For write: text to write."`
 	Append         bool   `json:"append,omitempty" jsonschema:"For write: append instead of overwriting."`
 	MaxBytes       int    `json:"maxBytes,omitempty" jsonschema:"For read: maximum bytes (default 262144, max 33554432)."`
 	Recursive      bool   `json:"recursive,omitempty" jsonschema:"For remove: recurse into directories."`
-	TimeoutSeconds int    `json:"timeoutSeconds,omitempty" jsonschema:"Optional timeout override, in seconds."`
-}
-
-type transferInput struct {
-	Target         string `json:"target,omitempty" jsonschema:"SSH connection alias (optional when only one is configured)."`
-	Direction      string `json:"direction" jsonschema:"upload (mnt -> remote) or download (remote -> mnt) (required)."`
-	Local          string `json:"local" jsonschema:"File name or relative path inside the shared mnt dir (required)."`
-	Remote         string `json:"remote" jsonschema:"Remote file path (required)."`
-	TimeoutSeconds int    `json:"timeoutSeconds,omitempty" jsonschema:"Optional timeout override, in seconds."`
-}
-
-type probeInput struct {
-	Target         string `json:"target,omitempty" jsonschema:"SSH connection alias (optional when only one is configured)."`
 	TimeoutSeconds int    `json:"timeoutSeconds,omitempty" jsonschema:"Optional timeout override, in seconds."`
 }
 

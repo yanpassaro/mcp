@@ -13,7 +13,7 @@ Cada conexão é um conjunto de variáveis com alias: `STAGING_SSH_HOST` ou `SSH
 | `PORT` | `22` | porta |
 | `KEY_PATH` / `PASSWORD` | — | chave privada ou senha |
 | `KEY_PASSPHRASE` | — | passphrase da chave |
-| `KNOWN_HOSTS` | `~/.ssh/known_hosts` | host keys |
+| `KNOWN_HOSTS` | `~/.ssh/known_hosts` | host keys (criado no primeiro acesso) |
 | `TIMEOUT_SECONDS` | `30` | timeout de conexão e de cada operação |
 | `ALLOW` | — | allowlist do `run`, ex. `cat,ls,systemctl` |
 
@@ -31,6 +31,8 @@ Aqui as conexões são `lab` e `staging`.
 
 ## `ssh_read`
 
+Cada conexão expõe a sua própria tool: `<alias>_ssh_read` (ex.: `staging_ssh_read`, `lab_ssh_read`).
+
 | `action` | `data` |
 | --- | --- |
 | `probe` | — |
@@ -46,6 +48,8 @@ Aqui as conexões são `lab` e `staging`.
 
 ## `ssh_act`
 
+Cada conexão expõe a sua própria tool: `<alias>_ssh_act` (ex.: `staging_ssh_act`, `lab_ssh_act`).
+
 | `action` | `data` |
 | --- | --- |
 | `run` | `command`, `workdir` |
@@ -55,10 +59,12 @@ Aqui as conexões são `lab` e `staging`.
 `data.timeout` vale para todas.
 
 ```json
-{ "target": "staging", "action": "run", "data": { "command": "systemctl status api --no-pager" } }
+{ "action": "run", "data": { "command": "systemctl status api --no-pager" } }
 ```
 
 ## `ssh_os`
+
+Cada conexão expõe a sua própria tool: `<alias>_ssh_os` (ex.: `staging_ssh_os`, `lab_ssh_os`).
 
 | `action` | `data` |
 | --- | --- |
@@ -74,7 +80,8 @@ Aqui as conexões são `lab` e `staging`.
 
 ## Notas
 
-- `target` pode ser omitido quando só há uma conexão.
+- Cada conexão gera as tools `<alias>_ssh_read`, `<alias>_ssh_act` e `<alias>_ssh_os`; não há parâmetro `target`.
+- Se o host não estiver em `known_hosts`, a chave dele é adicionada automaticamente no primeiro acesso (TOFU); uma chave divergente continua sendo recusada.
 - `read` e `download` recusam `.env`, `*.env` e `environ`.
 - `remove` recusa `/`, caminho vazio e curingas.
 - `local` de upload/download é sempre relativo ao mnt compartilhado (`~/.local/state/mcp/mnt`).

@@ -6,20 +6,21 @@ import (
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"ntdsk.com/mcp/ssh/internal/ssh"
 )
 
-func (s *Server) read(ctx context.Context, _ *mcp.CallToolRequest, in input) (*mcp.CallToolResult, any, error) {
+func (s *Server) read(ctx context.Context, cfg ssh.Config, in input) (*mcp.CallToolResult, any, error) {
 	action := strings.ToLower(strings.TrimSpace(in.Action))
 	d := in.Data
 	switch action {
 	case "probe":
-		return s.probe(ctx, nil, probeInput{Target: in.Target, TimeoutSeconds: d.Timeout})
+		return s.probe(ctx, cfg, d.Timeout)
 	case "read":
-		return s.fs(ctx, nil, fsInput{Target: in.Target, Action: "read", Path: d.Path, MaxBytes: d.Max, TimeoutSeconds: d.Timeout})
+		return s.fs(ctx, cfg, fsInput{Action: "read", Path: d.Path, MaxBytes: d.Max, TimeoutSeconds: d.Timeout})
 	case "list":
-		return s.fs(ctx, nil, fsInput{Target: in.Target, Action: "list", Path: d.Path, TimeoutSeconds: d.Timeout})
+		return s.fs(ctx, cfg, fsInput{Action: "list", Path: d.Path, TimeoutSeconds: d.Timeout})
 	case "stat":
-		return s.fs(ctx, nil, fsInput{Target: in.Target, Action: "stat", Path: d.Path, TimeoutSeconds: d.Timeout})
+		return s.fs(ctx, cfg, fsInput{Action: "stat", Path: d.Path, TimeoutSeconds: d.Timeout})
 	case "":
 		return nil, nil, errors.New("'action' é obrigatório")
 	default:
@@ -28,7 +29,6 @@ func (s *Server) read(ctx context.Context, _ *mcp.CallToolRequest, in input) (*m
 }
 
 type input struct {
-	Target string `json:"target,omitempty" jsonschema:"SSH connection alias (optional when only one is configured)."`
 	Action string `json:"action" jsonschema:"probe, read, list or stat (required)."`
 	Data   data   `json:"data,omitempty" jsonschema:"Options for the chosen action."`
 }

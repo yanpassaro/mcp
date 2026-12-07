@@ -6,18 +6,19 @@ import (
 	"strings"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"ntdsk.com/mcp/ssh/internal/ssh"
 )
 
-func (s *Server) act(ctx context.Context, _ *mcp.CallToolRequest, in actInput) (*mcp.CallToolResult, any, error) {
+func (s *Server) act(ctx context.Context, cfg ssh.Config, in actInput) (*mcp.CallToolResult, any, error) {
 	action := strings.ToLower(strings.TrimSpace(in.Action))
 	d := in.Data
 	switch action {
 	case "run":
-		return s.run(ctx, nil, runInput{Target: in.Target, Command: d.Command, Workdir: d.Workdir, Timeout: d.Timeout})
+		return s.run(ctx, cfg, runInput{Command: d.Command, Workdir: d.Workdir, Timeout: d.Timeout})
 	case "write":
-		return s.fs(ctx, nil, fsInput{Target: in.Target, Action: "write", Path: d.Path, Content: d.Content, Append: d.Append, TimeoutSeconds: d.Timeout})
+		return s.fs(ctx, cfg, fsInput{Action: "write", Path: d.Path, Content: d.Content, Append: d.Append, TimeoutSeconds: d.Timeout})
 	case "remove":
-		return s.fs(ctx, nil, fsInput{Target: in.Target, Action: "remove", Path: d.Path, Recursive: d.Recursive, TimeoutSeconds: d.Timeout})
+		return s.fs(ctx, cfg, fsInput{Action: "remove", Path: d.Path, Recursive: d.Recursive, TimeoutSeconds: d.Timeout})
 	case "":
 		return nil, nil, errors.New("'action' é obrigatório")
 	default:
@@ -26,7 +27,6 @@ func (s *Server) act(ctx context.Context, _ *mcp.CallToolRequest, in actInput) (
 }
 
 type actInput struct {
-	Target string  `json:"target,omitempty" jsonschema:"SSH connection alias (optional when only one is configured)."`
 	Action string  `json:"action" jsonschema:"run, write or remove (required)."`
 	Data   actData `json:"data,omitempty" jsonschema:"Options for the chosen action."`
 }

@@ -341,11 +341,62 @@ func hostKeyCallback(cfg Config) (xssh.HostKeyCallback, error) {
 	if path == "" {
 		path = defaultKnownHosts()
 	}
-	callback, err := knownhosts.New(path)
-	if err != nil {
-		return nil, fmt.Errorf("known_hosts %s: %w (rode ssh-keyscan -H %s >> %s)", path, err, cfg.Host, path)
+	if err := ensureKnownHosts(path); err != nil {
+		return nil, err
 	}
-	return callback, nil
+	base, err := knownhosts.New(path)
+	if err != nil {
+		return nil, fmt.Errorf("known_hosts %s: %w", path, err)
+	}
+	return func(hostname string, remote net.Addr, key xssh.PublicKey) error {
+		err := base(hostname, remote, key)
+		if err == nil {
+			return nil
+		}
+		var keyErr *knownhosts.KeyError
+		if errors.As(err, &keyErr) {
+			if len(keyErr.Want) == 0 {
+				return appendKnownHost(path, hostname, key)
+			}
+		}
+		return err
+	}, nil
+}
+
+func ensureKnownHosts(path string) error {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return fmt.Errorf("criar %s: %w", dir, err)
+	}
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return fmt.Errorf("abrir %s: %w", path, err)
+	}
+	err = file.Close()
+	if err != nil {
+		return fmt.Errorf("fechar %s: %w", path, err)
+	}
+	return nil
+}
+
+func appendKnownHost(path, hostname string, key xssh.PublicKey) error {
+	line := knownhosts.Line([]string{knownhosts.Normalize(hostname)}, key)
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		return fmt.Errorf("abrir %s: %w", path, err)
+	}
+	written, writeErr := file.WriteString(line)
+	closeErr := file.Close()
+	if writeErr != nil {
+		return fmt.Errorf("gravar %s: %w", path, writeErr)
+	}
+	if written != len(line) {
+		return fmt.Errorf("gravar %s: escreveu %d de %d bytes", path, written, len(line))
+	}
+	if closeErr != nil {
+		return fmt.Errorf("fechar %s: %w", path, closeErr)
+	}
+	return nil
 }
 
 func defaultKnownHosts() string {
