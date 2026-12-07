@@ -13,8 +13,11 @@ import (
 )
 
 const (
-	MAX_FILE_BYTES  = 5 * 1024 * 1024
-	MAX_WRITE_BYTES = 5 * 1024 * 1024
+	MAX_FILE_BYTES    = 5 * 1024 * 1024
+	MAX_WRITE_BYTES   = 5 * 1024 * 1024
+	MAX_IMAGE_BYTES   = 32 * 1024 * 1024
+	MAX_IMAGE_PIXELS  = 64 * 1024 * 1024
+	MAX_ARCHIVE_BYTES = 32 * 1024 * 1024
 )
 
 type Entry struct {
@@ -128,6 +131,48 @@ func (s *Store) WriteBytes(name string, data []byte) (int, error) {
 	}
 	if len(data) > MAX_FILE_BYTES {
 		return 0, fmt.Errorf("conteúdo excede %d bytes", MAX_FILE_BYTES)
+	}
+	if err := s.enforceLimits(full, len(data)); err != nil {
+		return 0, err
+	}
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		return 0, err
+	}
+	if err := os.WriteFile(full, data, 0o644); err != nil {
+		return 0, err
+	}
+	return len(data), nil
+}
+
+func (s *Store) ReadLimited(name string, limit int64) ([]byte, error) {
+	full, err := s.resolve(name)
+	if err != nil {
+		return nil, err
+	}
+	fi, err := os.Stat(full)
+	if err != nil {
+		return nil, err
+	}
+	if fi.IsDir() {
+		return nil, fmt.Errorf("%s é uma pasta, não um arquivo", name)
+	}
+	if limit > 0 {
+		if fi.Size() > limit {
+			return nil, fmt.Errorf("arquivo %s excede %d bytes", name, limit)
+		}
+	}
+	return os.ReadFile(full)
+}
+
+func (s *Store) WriteLimited(name string, data []byte, limit int64) (int, error) {
+	full, err := s.resolve(name)
+	if err != nil {
+		return 0, err
+	}
+	if limit > 0 {
+		if int64(len(data)) > limit {
+			return 0, fmt.Errorf("conteúdo excede %d bytes", limit)
+		}
 	}
 	if err := s.enforceLimits(full, len(data)); err != nil {
 		return 0, err

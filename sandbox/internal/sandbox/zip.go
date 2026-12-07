@@ -27,7 +27,7 @@ func storeZip(store *Store, dest string, src any) ([]string, error) {
 		return nil, err
 	}
 
-	if _, err := store.WriteBytes(dest, buf.Bytes()); err != nil {
+	if _, err := store.WriteLimited(dest, buf.Bytes(), MAX_ARCHIVE_BYTES); err != nil {
 		return nil, err
 	}
 	return names, nil
@@ -167,15 +167,15 @@ func storeUnzip(store *Store, src, dest string) ([]string, error) {
 		if err != nil {
 			return nil, err
 		}
-		data, rerr := io.ReadAll(io.LimitReader(rc, MAX_FILE_BYTES+1))
+		data, rerr := io.ReadAll(io.LimitReader(rc, MAX_ARCHIVE_BYTES+1))
 		rc.Close()
 		if rerr != nil {
 			return nil, rerr
 		}
-		if len(data) > MAX_FILE_BYTES {
-			return nil, fmt.Errorf("entrada no zip %q excede %d bytes", entry, MAX_FILE_BYTES)
+		if len(data) > MAX_ARCHIVE_BYTES {
+			return nil, fmt.Errorf("entrada no zip %q excede %d bytes", entry, MAX_ARCHIVE_BYTES)
 		}
-		if _, err := store.WriteBytes(relTarget, data); err != nil {
+		if _, err := store.WriteLimited(relTarget, data, MAX_ARCHIVE_BYTES); err != nil {
 			return nil, err
 		}
 		extracted = append(extracted, relTarget)

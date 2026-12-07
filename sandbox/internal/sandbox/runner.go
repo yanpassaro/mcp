@@ -336,6 +336,7 @@ func buildStd(L *lua.State, store, tmp *Store, reg *sqlRegistry, args string, wr
 	setModule("csv", func() int { return buildCSV(L) })
 	setModule("xml", func() int { return buildXML(L) })
 	setModule("excel", func() int { return buildExcel(L, store, tmp) })
+	setModule("image", func() int { return buildImage(L, store, tmp) })
 	setModule("data", func() int { return buildData(L, reg, store, tmp) })
 	setModule("regex", func() int { return buildRegex(L) })
 	setModule("template", func() int { return buildTemplate(L) })

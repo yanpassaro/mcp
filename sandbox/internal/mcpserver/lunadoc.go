@@ -23,7 +23,7 @@ type lunaMod struct {
 
 var lunaOrder = []*lunaMod{
 	lunaResult, lunaLog, lunaArgs, lunaIO, lunaTmp, lunaNet, lunaCookies,
-	lunaSecrets, lunaSQL, lunaCSV, lunaXML, lunaExcel, lunaData,
+	lunaSecrets, lunaSQL, lunaCSV, lunaXML, lunaExcel, lunaImage, lunaData,
 	lunaRegex, lunaJSON, lunaEncode, lunaStr, lunaList, lunaNum, lunaDate,
 	lunaRandom, lunaAssert, lunaTemplate, lunaHuman, lunaSchema, lunaPipe,
 	lunaDiff, lunaUnit,
@@ -595,6 +595,26 @@ var lunaExcel = &lunaMod{
 	Example: `local sheets = std.excel.sheets("dados.xlsx")
 local rows = std.excel.read("dados.xlsx", sheets[1])
 std.result.ok({ total = #rows, first = rows[1] })`,
+}
+
+var lunaImage = &lunaMod{
+	Name:   "image",
+	Prefix: "image",
+	Desc:   "imagens — info, conversão, redimensionamento, recorte e rotação (PNG, JPEG, GIF); caminhos em `mnt/` ou `tmp:`",
+	Fns: []lunaFn{
+		{"info", "path:string", "table", "{ format, width, height, opaque, bytes }"},
+		{"convert", "src:string, dest:string, opts?:table", "int", "converte o formato (o destino define: `.png`, `.jpg`, `.gif`); `opts.format`, `opts.quality`"},
+		{"resize", "src:string, dest:string, width:number, height:number, opts?:table", "int", "redimensiona (dimensão 0 mantém a proporção); `opts.fit` = stretch|contain|cover, `opts.filter` = bilinear|nearest"},
+		{"crop", "src:string, dest:string, x:number, y:number, width:number, height:number, opts?:table", "int", "recorta a região informada"},
+		{"rotate", "src:string, dest:string, degrees:number, opts?:table", "int", "gira 90, 180 ou 270 graus"},
+		{"thumb", "src:string, dest:string, max:number, opts?:table", "int", "miniatura com o maior lado em `max` (não amplia sem `opts.upscale=true`)"},
+		{"base64", "path:string", "string", "data URI (`data:image/png;base64,...`)"},
+		{"from_base64", "s:string, dest:string", "int", "grava a imagem a partir de base64 ou data URI"},
+	},
+	Example: `local i = std.image.info("foto.jpg")
+std.image.resize("foto.jpg", "small.jpg", 1280, 0, { fit = "contain", quality = 85 })
+std.image.thumb("foto.jpg", "thumb.png", 320)
+std.result.ok({ w = i.width, h = i.height, format = i.format })`,
 }
 
 var lunaData = &lunaMod{
