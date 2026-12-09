@@ -28,6 +28,7 @@ tasks:
       - task: build:docker
       - task: build:ssh
       - task: build:sqlize
+      - task: build:memory
       - task: build:sandbox
 
   build:linux:
@@ -39,6 +40,7 @@ tasks:
       - task: build:docker:linux
       - task: build:ssh:linux
       - task: build:sqlize:linux
+      - task: build:memory:linux
       - task: build:sandbox:linux
 
   build:git:
@@ -115,6 +117,20 @@ tasks:
     cmds:
       - go build -o ../{{.DIST}}/sqlize-mcp ./cmd/sqlize-mcp
 
+  build:memory:
+    desc: Build memory-mcp.exe
+    dir: memory
+    cmds:
+      - go build -o ../{{.DIST}}/memory-mcp.exe ./cmd/memory-mcp
+
+  build:memory:linux:
+    desc: Build memory-mcp for Linux (GOARCH defaults to amd64)
+    dir: memory
+    env:
+      GOOS: linux
+    cmds:
+      - go build -o ../{{.DIST}}/memory-mcp ./cmd/memory-mcp
+
   build:anydoc:
     desc: Build anydoc-mcp.exe into dist/ (Rust, Windows x64 only)
     dir: anydoc
@@ -154,6 +170,7 @@ tasks:
       - task: format:docker
       - task: format:ssh
       - task: format:sqlize
+      - task: format:memory
       - task: format:sandbox
       - task: format:anydoc
 
@@ -192,6 +209,14 @@ tasks:
   format:sqlize:
     desc: Format the sqlize module
     dir: sqlize
+    cmds:
+      - gofmt -w .
+      - go mod tidy
+      - go vet ./...
+
+  format:memory:
+    desc: Format the memory module
+    dir: memory
     cmds:
       - gofmt -w .
       - go mod tidy
